@@ -4,7 +4,7 @@ import axios from "axios";
 import { FcSearch } from "react-icons/fc";
 
 function Home() {
-  const API_KEY = import.meta.env.VITE_API_URL ;
+  const API_KEY = import.meta.env.VITE_API_URL;
   const [lat, setLat] = useState(null);
   const [lon, setLon] = useState(null);
   const [city, setCity] = useState("");
@@ -12,7 +12,6 @@ function Home() {
   const [error, setError] = useState(null);
   const [greeting, setGreeting] = useState("");
 
-  console.log("API KEY:", API_KEY);
 
   const getDataLog = (latitude, longitude) => {
     axios
@@ -20,46 +19,75 @@ function Home() {
         `https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&appid=${API_KEY}&units=metric`
       )
       .then((res) => {
-        console.log(res.data);
         setWeather(res.data);
       })
       .catch((err) => {
         console.error("Error fetching weather:", err);
       });
   };
-  const getDataCity = () => {
-    axios
-      .get(
-        `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`
-      )
-      .then((res) => {
-        console.log(res.data);
 
-        setWeather(res.data);
-        setError("");
-      })
-      .catch((err) => {
-        if (err.response && err.response.status === 404) {
-          setError("City not found. Please try again.");
-        } else {
-          setError("Something went wrong. Try again later.");
-        }
-        setWeather(null);
-      });
-  };
+ const getDataCity = () => {
+  const cleanCity = city.trim().replace(/\s+/g, " ").toLowerCase();
+
+  if (!cleanCity) {
+    setError("please enter a city name.");
+    setWeather(null);
+    return;
+  }
+
+  axios
+    .get(
+      `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(
+        cleanCity
+      )}&appid=${API_KEY}&units=metric`
+    )
+    .then((res) => {
+      setWeather(res.data);
+      setError("");
+    })
+    .catch((err) => {
+      if (err.response && err.response.status === 404) {
+        setError("city not found. please try again.");
+      } else {
+        setError("something went wrong. try again later.");
+      }
+
+      setWeather(null);
+    });
+};
 
   useEffect(() => {
-    navigator.geolocation.getCurrentPosition((position) => {
-      const latitude = position.coords.latitude;
-      const longitude = position.coords.longitude;
-      setLat(latitude);
-      setLon(longitude);
+    if (!navigator.geolocation) {
+      setError("Geolocation is not supported by this browser.");
+      return;
+    }
 
-      getDataLog(latitude, longitude);
-    });
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
+        setLat(latitude);
+        setLon(longitude);
+        getDataLog(latitude, longitude);
+      },
+      () => {
+        setError("Unable to access your location. Try searching by city instead.");
+      }
+    );
+  }, []);
 
-    const updateGreeting = () => {
-      const hours = new Date().getHours();
+  useEffect(() => {
+    const updateGreeting = (timezoneOffset) => {
+      if (timezoneOffset === undefined || timezoneOffset === null) {
+        setGreeting("Good Day");
+        return;
+      }
+
+      const now = new Date();
+      const utcTime = now.getTime() + now.getTimezoneOffset() * 60 * 1000;
+      const locationTime = new Date(utcTime + timezoneOffset * 1000);
+      const hours = locationTime.getHours();
+
       if (hours >= 5 && hours < 12) {
         setGreeting("Good Morning");
       } else if (hours >= 12 && hours < 17) {
@@ -67,18 +95,24 @@ function Home() {
       } else if (hours >= 17 && hours < 21) {
         setGreeting("Good Evening");
       } else {
-        setGreeting("Good Night ");
+        setGreeting("Good Night");
       }
     };
 
-    updateGreeting();
-    const interval = setInterval(updateGreeting, 60000);
-    return () => clearInterval(interval);
-  }, []);
+    if (weather?.timezone) {
+      updateGreeting(weather.timezone);
+    } else {
+      setGreeting("");
+    }
+  }, [weather]);
 
   const fetchWeather = async (e) => {
     e.preventDefault();
-    getDataCity();
+    const cleanCity = city.trim().replace(/\s+/g, " ");
+
+    if (!cleanCity) return;
+
+    getDataCity(cleanCity);
   };
 
   const weatherImages = {
@@ -182,5 +216,6 @@ function Home() {
     </div>
   );
 }
+
 
 export default Home;
